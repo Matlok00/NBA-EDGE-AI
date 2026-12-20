@@ -10,6 +10,8 @@ Independent NBA Player Props analysis chat with persistent memory and a controll
 - Explicit source-quality labels and `BRAK DANYCH` when data is unavailable.
 
 ## Current implementation
+- Master Prompt 7.0 (`nba_edge_ai/prompts/master_prompt_7.txt`) is the system prompt; the sidebar button "Pełna analiza kolejki" sends its start command.
+- Connector data is injected into the prompt via `chat(messages, connector_data=...)`; with no connector the model must answer `BRAK DANYCH`.
 - Streamlit chat interface.
 - SQLite schema for conversations, messages, full analysis events, analyses, candidates, picks, results, source snapshots, learning observations and model runs.
 - Ollama-compatible local LLM adapter.

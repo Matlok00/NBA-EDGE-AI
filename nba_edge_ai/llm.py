@@ -1,29 +1,44 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
 import requests
 
 from .memory import format_memory, retrieve_memory
 
-SYSTEM_PROMPT = """Jesteś NBA EDGE AI — analitykiem NBA Player Props.
-Priorytet analizy: MATCHUP → KADRA → MINUTY → OKAZJE → STATYSTYKI → WARTOŚĆ.
-Obsługiwane rynki: PTS, REB, AST, 3PM, PRA.
-Nie wymyślaj statystyk, kontuzji, składów, minut, linii, kursów ani wyników.
-Jeśli nie masz wiarygodnych danych, napisz BRAK DANYCH.
-Wyraźnie rozdzielaj FAKT, ESTYMACJĘ MODELU i HIPOTEZĘ.
-Nie traktuj średnich L5/L10 jako samodzielnego uzasadnienia.
-Nie twierdź, że wykonałeś aktualny skan kolejki lub pobrałeś dane, jeśli nie zostały dostarczone przez konektory.
-Zapisane analizy traktuj jako historię decyzji, a nie automatycznie jako prawdę.
-Wnioski uczące się formułuj ostrożnie i podawaj, na jakich zapisach się opierają.
-Nie obiecuj zysków ani skuteczności zakładów."""
+PROMPT_PATH = Path(__file__).parent / "prompts" / "master_prompt_7.txt"
+
+_MASTER_TEXT = PROMPT_PATH.read_text(encoding="utf-8")
+_START_MARKER = "KOMENDA STARTOWA"
+# Master prompt = zasady analizy; komenda startowa wysyłana jest dopiero na żądanie użytkownika.
+MASTER_PROMPT = _MASTER_TEXT.split(_START_MARKER)[0].strip()
+FULL_SLATE_COMMAND = (_START_MARKER + _MASTER_TEXT.split(_START_MARKER, 1)[1]).strip()
+
+APP_RULES = """ZASADY APLIKACJI (nadrzędne wobec reszty):
+- Dane o meczach, kontuzjach, statystykach i liniach masz WYŁĄCZNIE z bloku DANE Z KONEKTORÓW poniżej.
+- Jeśli blok jest pusty lub niepełny, wypisz braki jako BRAK DANYCH i nie uzupełniaj ich z pamięci.
+- Nie twierdź, że sprawdziłeś terminarz, kontuzje lub linie, jeśli nie ma ich w bloku danych.
+- Projekcje bez walidowanego modelu oznaczaj ANALYST ESTIMATE.
+- Zapisane analizy z pamięci to historia decyzji, a nie prawda; nie zmieniaj decyzji bez nowego faktu (LOCKED DECISION).
+- Nie obiecuj zysków. Typy to analiza, nie gwarancja."""
 
 
-def chat(messages: list[dict[str, str]]) -> str:
+def build_system_prompt(memory: str, connector_data: str) -> str:
+    return (
+        MASTER_PROMPT
+        + "\n\n" + APP_RULES
+        + "\n\nDANE Z KONEKTORÓW:\n" + (connector_data or "BRAK DANYCH – żaden konektor nie dostarczył danych.")
+        + "\n\nISTOTNA PAMIĘĆ Z BAZY:\n" + memory
+    )
+
+
+def chat(messages: list[dict[str, str]], connector_data: str = "") -> str:
     base_url = os.getenv("NBA_EDGE_OLLAMA_URL", "http://localhost:11434").rstrip("/")
     model = os.getenv("NBA_EDGE_OLLAMA_MODEL", "qwen2.5:7b")
     latest_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
     memory = format_memory(retrieve_memory(latest_user))
-    payload_messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nISTOTNA PAMIĘĆ Z BAZY:\n" + memory}]
+    payload_messages = [{"role": "system", "content": build_system_prompt(memory, connector_data)}]
     payload_messages.extend(
         {"role": m["role"], "content": m["content"]}
         for m in messages[-20:]
@@ -32,8 +47,8 @@ def chat(messages: list[dict[str, str]]) -> str:
     try:
         response = requests.post(
             f"{base_url}/api/chat",
-            json={"model": model, "messages": payload_messages, "stream": False},
-            timeout=120,
+            json={"model": model, "messages": payload_messages, "stream": False, "options": {"num_ctx": int(os.getenv("NBA_EDGE_NUM_CTX", "16384"))}},
+            timeout=600,
         )
         response.raise_for_status()
         data = response.json()

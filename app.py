@@ -7,7 +7,7 @@ from nba_edge_ai.db import (
     init_db, create_conversation, list_conversations, save_message,
     save_analysis_event, get_messages,
 )
-from nba_edge_ai.llm import chat
+from nba_edge_ai.llm import chat, FULL_SLATE_COMMAND
 
 st.set_page_config(
     page_title="NBA EDGE AI",
@@ -109,6 +109,12 @@ with st.sidebar:
     st.markdown('<div class="primary-action">', unsafe_allow_html=True)
     if st.button("＋  Nowa rozmowa", use_container_width=True):
         st.session_state.conversation_id = create_conversation()
+        st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="primary-action">', unsafe_allow_html=True)
+    if st.button("🏀  Pełna analiza kolejki", use_container_width=True):
+        st.session_state.suggested_prompt = FULL_SLATE_COMMAND
         st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
