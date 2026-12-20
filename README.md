@@ -17,8 +17,17 @@ Independent NBA Player Props analysis chat with persistent memory and a controll
 - Ollama-compatible local LLM adapter.
 - Basic retrieval from structured historical analyses.
 
+## Free data layer (v1)
+- `connectors.py`: schedule + injuries from ESPN, player game logs and team Pace/ORtg/DRtg from `nba_api` (NBA.com). All free, unofficial endpoints, cached on disk and logged in `source_snapshots`. Failures are shown as `BŁĄD`/`PRZESTARZAŁE`, never hidden.
+- `analytics.py`: deterministic baseline, minutes, exact-line hit rates (L5/L10/L20/season), stability and line ceiling. Projections are `ANALYST ESTIMATE` (heuristic, not backtested).
+- `slate.py`: builds the data block for the LLM, with a code-ranked shortlist. OUT/QUESTIONABLE/DOUBTFUL/DAY-TO-DAY players are excluded.
+- Betting lines: there is no free source; type them in the sidebar (`Zawodnik RYNEK LINIA`). Only those count as `VERIFIED MARKET LINE`.
+- Tracking data (potential assists, rebound chances, individual defenders) is not available for free and is reported as `BRAK DANYCH`.
+- The connectors were written against documented response formats but could not be tested against live endpoints in the build sandbox. First run: press `Odśwież dane` and check the source status lines.
+- Tests: `pip install -r requirements-dev.txt && pytest`.
+
 ## Not implemented yet
-Automated NBA data connectors, validated numeric projection models, automatic result settlement, automated learning/retraining and production deployment. The app must not claim to have current NBA data until a verified connector supplies it.
+Betting-line connector, validated numeric projection models, automatic result settlement, automated learning/retraining and production deployment. The app must not claim to have current NBA data until a verified connector supplies it.
 
 ## Run locally
 Python 3.11+ recommended.
@@ -36,6 +45,7 @@ The current adapter connects to Ollama. Install Ollama on a computer, pull a mod
 Environment variables:
 - `NBA_EDGE_OLLAMA_URL` — default `http://localhost:11434`
 - `NBA_EDGE_OLLAMA_MODEL` — default `qwen2.5:7b`
+- `NBA_EDGE_NUM_CTX` — default `32768` (the master prompt plus data block is long; use a model that supports it)
 - `NBA_EDGE_DB_PATH` — default `data/nba_edge_ai.sqlite3`
 
 A hosted Streamlit deployment cannot reach Ollama running only on a private computer at localhost. A reachable hosted backend/model endpoint is required before public deployment.

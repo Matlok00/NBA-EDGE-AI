@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import os
 import streamlit as st
 
@@ -8,6 +9,7 @@ from nba_edge_ai.db import (
     save_analysis_event, get_messages,
 )
 from nba_edge_ai.llm import chat, FULL_SLATE_COMMAND
+from nba_edge_ai.slate import build_connector_data
 
 st.set_page_config(
     page_title="NBA EDGE AI",
@@ -16,6 +18,11 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 init_db()
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def load_connector_data(date_iso: str, lines_text: str, refresh_token: int) -> str:
+    return build_connector_data(dt.date.fromisoformat(date_iso), lines_text, force=bool(refresh_token))
 
 # Clean, mobile-friendly dark interface.
 st.markdown("""
@@ -118,6 +125,18 @@ with st.sidebar:
         st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
+    st.markdown('<div class="section-label">Dane do analizy</div>', unsafe_allow_html=True)
+    st.session_state.analysis_date = st.date_input("Data meczów (czas USA)", value=st.session_state.get("analysis_date", dt.date.today()))
+    st.session_state.manual_lines = st.text_area(
+        "Linie z Twojego bukmachera (opcjonalnie)", value=st.session_state.get("manual_lines", ""),
+        placeholder="Nikola Jokic PTS 25.5\nLuka Doncic AST 8.5", height=110,
+        help="Jedna linia na wiersz: Zawodnik RYNEK LINIA. Rynki: PTS, REB, AST, 3PM, PRA. "
+             "Tylko te linie będą traktowane jako VERIFIED MARKET LINE.")
+    if st.button("↻  Odśwież dane", use_container_width=True):
+        st.session_state.refresh_token = st.session_state.get("refresh_token", 0) + 1
+        load_connector_data.clear()
+        st.rerun()
+
     st.markdown('<div class="section-label">Historia rozmów</div>', unsafe_allow_html=True)
     conversations = list_conversations()
     if not conversations:
@@ -136,7 +155,7 @@ with st.sidebar:
     model_name = os.getenv("NBA_EDGE_OLLAMA_MODEL", "qwen2.5:7b")
     st.markdown(
         f'<div class="status-note"><span class="status-dot">●</span> Pamięć rozmów: aktywna<br>'
-        f'AI: {model_name}<br>Źródła NBA i automatyczne rozliczanie: jeszcze niepodłączone.</div>',
+        f'AI: {model_name}<br>Dane: ESPN + nba_api (darmowe, nieoficjalne). Linie: tylko wpisane ręcznie. Rozliczanie: jeszcze brak.</div>',
         unsafe_allow_html=True,
     )
 
@@ -184,7 +203,12 @@ if prompt:
     current_messages = get_messages(st.session_state.conversation_id)
     with st.chat_message("assistant"):
         with st.spinner("Analizuję pytanie i przeszukuję pamięć…"):
-            answer = chat(current_messages)
+            connector_data = load_connector_data(
+                st.session_state.analysis_date.isoformat(),
+                st.session_state.manual_lines,
+                st.session_state.get("refresh_token", 0),
+            )
+            answer = chat(current_messages, connector_data=connector_data)
         st.markdown(answer)
     save_message(st.session_state.conversation_id, "assistant", answer)
     save_analysis_event(
@@ -192,6 +216,6 @@ if prompt:
         user_request=prompt,
         assistant_response=answer,
         event_type="chat_analysis",
-        source_status="NOT_CONNECTED",
+        source_status="CONNECTORS_V1",
     )
     st.rerun()

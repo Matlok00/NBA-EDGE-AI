@@ -47,7 +47,7 @@ def chat(messages: list[dict[str, str]], connector_data: str = "") -> str:
     try:
         response = requests.post(
             f"{base_url}/api/chat",
-            json={"model": model, "messages": payload_messages, "stream": False, "options": {"num_ctx": int(os.getenv("NBA_EDGE_NUM_CTX", "16384"))}},
+            json={"model": model, "messages": payload_messages, "stream": False, "options": {"num_ctx": int(os.getenv("NBA_EDGE_NUM_CTX", "32768"))}},
             timeout=600,
         )
         response.raise_for_status()

@@ -2,3 +2,4 @@ streamlit>=1.36
 requests>=2.31
 pandas>=2.1
 numpy>=1.26
+nba_api>=1.5
